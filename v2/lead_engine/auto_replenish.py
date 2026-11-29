@@ -331,6 +331,7 @@ def _batch_stats(out) -> dict[str, Any]:
             "with_email": sum(1 for l in leads if l.get("email") and l.get("email_status") in ("mx", "a_only")),
             "inserted": crm.get("inserted") or 0, "would_insert": crm.get("would_insert") or 0,
             "crm_error": crm.get("error"), "counts": {k: v.get("count", 0) for k, v in by_api.items()},
+            "stopped_by_cap": bool(qr.get("stopped_by_places_cap")),
             "cost_usd": (qr.get("cost_estimate_usd") or {}).get("total_usd") or 0.0}
 
 
@@ -424,10 +425,15 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
                 logger.exception("teléfonos muertos: {}", exc)
                 alerts.append(f"teléfonos muertos falló: {exc.__class__.__name__}")
         shortfall = 0
+        from .collectors import google_places
         for kind, quota in plan.items():
             left = quota
+            paid = KINDS[kind][0] in ("dbpr", "pa", "cab")
             for area in next_areas(ledger, kind):
                 if left <= 0 or spent >= budget:
+                    break
+                if paid and settings.google_places_api_key and not google_places.lookup_allowed():
+                    alerts.append(f"{kind}: cupo gratis de Places agotado; {area} queda para la próxima pasada")
                     break
                 try:
                     r = run_slice(kind, area, left, commit=commit, budget_left=budget - spent, use_ai=use_ai)
@@ -439,7 +445,9 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
                 for k, v in r["counts"].items():
                     counts_total[k] = counts_total.get(k, 0) + v
                 got = r["inserted"] if commit else r["accepted"]
-                record_area(ledger, kind, area, r["accepted"], exhausted=r["accepted"] == 0)
+                # An area is exhausted only when it really gave nothing, not when the call ceiling stopped it.
+                record_area(ledger, kind, area, r["accepted"],
+                            exhausted=r["accepted"] == 0 and not r.get("stopped_by_cap"))
                 slices.append(r)
                 left -= got
                 if r.get("crm_error"):

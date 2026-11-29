@@ -161,6 +161,18 @@ def _details(place_id: str) -> dict:
     raise PlacesError("Places Details no respondió tras 3 intentos")
 
 
+def billed_sku() -> str:
+    """The Places SKU a targeted lookup bills in this configuration."""
+    if settings.places_mode == "details":
+        return "places_details_enterprise"
+    return "places_text_search_reviews" if settings.places_reviews else "places_text_search"
+
+
+def lookup_allowed() -> bool:
+    """False once the job's hard call ceiling for that SKU is reached (no lookup would be sent)."""
+    return costs.tracker.allow(billed_sku())
+
+
 def candidate_places(query: str, page_size: int = 5):
     """Places for a targeted lookup, in rank order. Mode "search": one Text Search with Enterprise fields.
     Mode "details": free IDs-only search, then Place Details one id at a time (lazy: the caller stops paying as

@@ -284,3 +284,58 @@ def test_shortfall_of_paid_sources_spills_to_free_ones(monkeypatch, mb):
     s = ar.run(commit=False, slack=False)
     assert calls[0][0] == "multifamily"                          # US$ 0 first
     assert s["accepted"] == s["deficit"] == 60 and any(x.get("spill") for x in s["slices"])
+
+
+# ── the call ceiling stops the batch, it never consumes buildings ──────────
+
+def test_cap_stops_the_seed_without_marking_buildings(monkeypatch, tmp_path, mb):
+    """Regression (2026-11-29): with the free calls used up, buildings were rejected as 'sin teléfono' and
+    remembered, so they would never be looked up again. Now the batch stops before them."""
+    object.__setattr__(settings, "google_places_api_key", "k")
+    object.__setattr__(settings, "places_mode", "search")
+    object.__setattr__(settings, "places_reviews", False)
+    object.__setattr__(settings, "crm_webhook_secret", None)
+    seeds = [Lead(source="dbpr", source_id=f"dbpr:{i}", strategy_kind="onsite", company_name=f"Tower {i}",
+                  address=f"{100 + i} Brickell Ave, Miami, FL 33131") for i in range(3)]
+    monkeypatch.setattr(pipeline, "_candidates", lambda *a, **k: iter(seeds))
+    sent = []
+    monkeypatch.setattr(google_places, "find_place", lambda *a, **k: sent.append(a) or None)
+    costs.tracker.set_caps({"places_text_search": 0})
+    try:
+        out = pipeline.run(strategy="onsite", limit=3, sources=["dbpr"], use_ai=False, use_apollo=False,
+                           precheck=False, use_search=False, commit=True, remember=True, out_dir=tmp_path / "o")
+    finally:
+        costs.tracker.set_caps(None)
+    report = json.loads((out / "quality_report.json").read_text())
+    assert sent == [] and report["stopped_by_places_cap"] is True
+    led = Ledger()
+    assert not any(led.should_skip(l) for l in seeds)              # nothing consumed: retried next month
+
+
+def test_cap_stop_never_marks_an_area_exhausted(monkeypatch, mb):
+    from lead_engine import daily, feedback
+    monkeypatch.setenv("REPLENISH_MIX", json.dumps({"condo_portfolio": 1}))
+    monkeypatch.setenv("REPLENISH_DEAD_PHONES", "false")
+    monkeypatch.setenv("REPLENISH_FREE_TIER_ONLY", "true")
+    object.__setattr__(settings, "google_places_api_key", "k")
+    object.__setattr__(settings, "places_mode", "search")
+    object.__setattr__(settings, "places_reviews", False)
+    object.__setattr__(settings, "crm_webhook_secret", "s")
+    monkeypatch.setattr(daily, "fetch_health", lambda timeout=20: {"pool_available": 0, "pool_target": 40})
+    monkeypatch.setattr(daily, "post_slack", lambda text, url=None: True)
+    monkeypatch.setattr(pipeline, "resend_pending", lambda: {"resent": [], "still_pending": []})
+    monkeypatch.setattr(feedback, "sync", lambda ledger=None: {"ok": True})
+    ar.add_usage(Ledger(), {"places_text_search": 999})            # one free call left this month
+    calls = []
+
+    def fake_slice(kind, area, n, *, commit, budget_left, use_ai=True):
+        calls.append(area)
+        costs.tracker.add("places_text_search")                     # the last free call goes in this slice
+        return {"kind": kind, "area": area, "quota": n, "batch": "b", "accepted": 0, "with_email": 0, "inserted": 0,
+                "would_insert": 0, "crm_error": None, "counts": {"places_text_search": 1}, "cost_usd": 0.035,
+                "stopped_by_cap": True}
+    monkeypatch.setattr(ar, "run_slice", fake_slice)
+    s = ar.run(commit=True, slack=False)
+    assert calls == ["Miami-Dade"]                                  # the second area is not even started
+    assert any("cupo gratis de Places agotado" in a for a in s["alerts"])
+    assert ar.next_areas(Ledger(), "condo_portfolio") == ["South Broward", "Miami-Dade"]   # none exhausted

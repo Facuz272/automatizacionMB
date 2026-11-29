@@ -670,6 +670,7 @@ def _run(strategy, limit, sources, seed, use_ai, use_apollo, precheck, send, com
 
     # ── 1-2: collect + contactability gate ────────────────────────────────────
     attempts = skipped_seen = 0
+    stopped_by_cap = False
     for lead in _candidates(strategy, list(sources), max_candidates, seed):
         if ledger.should_skip(lead, ignore_seen=ignore_seen, retry_needs_phone=retry_needs_phone):
             skipped_seen += 1                 # worked on in an earlier run: the ranking moves on
@@ -692,6 +693,12 @@ def _run(strategy, limit, sources, seed, use_ai, use_apollo, precheck, send, com
         if costs.tracker.over_budget():
             logger.warning("Tope de costo de la corrida alcanzado (US$ {}): no se examinan más candidatos",
                            costs.tracker.budget_usd)
+            break
+        if (lead.source in ("dbpr", "pa", "cab") and not lead.phone and settings.google_places_api_key
+                and not google_places.lookup_allowed()):
+            # The free monthly calls are used up: stop here, so no building is consumed without a lookup.
+            logger.warning("Tope de llamadas de Places alcanzado: no se examinan más candidatos")
+            stopped_by_cap = True
             break
         bad = ledger.bad_phones_for(lead)        # CRM feedback: numbers proven wrong / dead for this building
         if lead.source in ("dbpr", "pa"):
@@ -806,7 +813,7 @@ def _run(strategy, limit, sources, seed, use_ai, use_apollo, precheck, send, com
 
     return finalize(out, batch_id, strategy, accepted, rejected, needs_phone=needs_phone, send=send, commit=commit,
                     make_pdfs=make_pdfs, pdf_lang=pdf_lang, ledger=ledger, client=client,
-                    extra={"skipped_seen_in_earlier_runs": skipped_seen})
+                    extra={"skipped_seen_in_earlier_runs": skipped_seen, "stopped_by_places_cap": stopped_by_cap})
 
 
 def record_commit(ledger: Ledger, batch_id: str, accepted: list[Lead], payloads: list[dict], report) -> None:

@@ -32,6 +32,8 @@ def _isolated_state(tmp_path, monkeypatch):
     rates = dict(valuation.RATES)
     monkeypatch.delenv("INSPECTORS", raising=False)
     object.__setattr__(settings, "state_db", tmp_path / "state" / "state.db")
+    # No test reaches the production CRM (.env's CRM_BASE_URL): an unmocked call fails fast instead.
+    object.__setattr__(settings, "crm_base_url", "http://127.0.0.1:9")
     yield
     for k, v in saved.items():
         object.__setattr__(settings, k, v)
