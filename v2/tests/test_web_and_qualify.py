@@ -71,8 +71,9 @@ def test_crm_payload_contract():
     p = lead.crm_payload("le2-test")
     allowed = {"company_name", "phone", "segment", "contact_name", "contact_title", "management_company", "email",
                "address", "website_url", "maps_url", "google_rating", "total_reviews", "strategy_kind",
-               "sales_strategy", "properties_count", "source", "import_batch_id"}
-    assert set(p) <= allowed
+               "sales_strategy", "properties_count", "source", "import_batch_id",
+               "vertical"}   # explicit vertical: today's CRM drops unknown keys (zod object), later it stores it
+    assert set(p) <= allowed and p["vertical"] == "condo"
     assert p["phone"] == "+13058614000" and p["segment"] in ("Dolor Urgente", "Gran Comunidad")
     assert (p["contact_title"], p["management_company"]) == ("Property Manager", "FirstService Residential")
     assert (p["source"], p["import_batch_id"], p["strategy_kind"]) == ("lead-engine-v2:google_places", "le2-test", "onsite")

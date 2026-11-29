@@ -1,6 +1,6 @@
 {
   "slug": "mb_softwash",
-  "notes": "Perfil de ejemplo. Completá teléfono, email y URL de agenda reales; los documentos solo se mencionan si los tenés.",
+  "notes": "Zona estricta (29/11): Miami-Dade + Sur de Broward (debajo de I-595 / Griffin Rd), por ZIP en service_zips; sin Broward norte ni Palm Beach. Hoteles sin la franja costera (vertical_exclude_zips.hotel). Condos 30+ unidades.",
   "company": {
     "name": "MB Softwash Miami",
     "phone": "",
@@ -13,58 +13,56 @@
   "pdf_lang": "en",
   "target_cities": {
     "onsite": [
-      "Miami Beach",
-      "Sunny Isles Beach",
-      "Aventura",
-      "Brickell Miami",
-      "Key Biscayne",
-      "Bal Harbour",
-      "North Miami Beach",
-      "Hallandale Beach",
-      "Hollywood FL",
-      "Fort Lauderdale"
+      "Miami-Dade",
+      "South Broward"
     ],
     "portfolio": [
-      "Miami",
-      "Doral",
-      "Coral Gables",
-      "Aventura",
-      "Fort Lauderdale",
-      "Hialeah"
+      "Miami-Dade",
+      "South Broward"
     ]
   },
-  "zip_restrictions": {
-    "Fort Lauderdale": [
-      "33301",
-      "33304",
-      "33305",
-      "33306",
-      "33308",
-      "33309",
-      "33311",
-      "33312",
-      "33315",
-      "33316",
-      "33334"
+  "zip_restrictions": {},
+  "exclude_zips": [],
+  "service_zips": {
+    "Miami-Dade": [
+      "33010-33018",
+      "33030-33035",
+      "33039",
+      "33054-33056",
+      "33101-33199"
     ],
-    "Hollywood FL": [
+    "South Broward": [
+      "33004",
+      "33009",
       "33019",
       "33020",
-      "33021"
-    ],
-    "Hallandale Beach": [
-      "33009"
+      "33021",
+      "33023",
+      "33024",
+      "33025",
+      "33026",
+      "33027",
+      "33028",
+      "33029",
+      "33312",
+      "33314",
+      "33328",
+      "33330"
     ]
   },
-  "exclude_zips": [
-    "33325",
-    "33326",
-    "33327",
-    "33330",
-    "33331",
-    "33332"
-  ],
-  "min_units": 50,
+  "vertical_exclude_zips": {
+    "hotel": [
+      "33109",
+      "33139",
+      "33140",
+      "33141",
+      "33154",
+      "33160",
+      "33149",
+      "33019"
+    ]
+  },
+  "min_units": 30,
   "valuation_rates": {
     "facade": [
       0.12,

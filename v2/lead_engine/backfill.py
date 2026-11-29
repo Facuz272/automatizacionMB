@@ -172,10 +172,16 @@ def identify(row: dict[str, Any], strategy: str) -> Lead | None:
         if dom and c.domain and c.domain == dom:
             c.evidence["places_match"] = "website"
             return c
+    from . import zone
     from .config import service_area
     area = {x.upper() for x in service_area()}
-    close = [c for c in cands if dbpr.name_similarity(name, c.company_name) >= 0.8
-             and (not area or (dbpr.city_of(c.address) or "") in area)]
+
+    def served(address: str | None) -> bool:
+        if zone.restricted():                        # strict ZIP list (regions, not city names)
+            return zone.problem(address) is None and zone.zip_of(address) is not None
+        return not area or (dbpr.city_of(address) or "") in area
+
+    close = [c for c in cands if dbpr.name_similarity(name, c.company_name) >= 0.8 and served(c.address)]
     if len(close) == 1:
         close[0].evidence["places_match"] = "name"
         return close[0]

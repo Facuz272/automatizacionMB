@@ -50,6 +50,11 @@ class CostTracker:
         self.counts: Counter[str] = Counter()
         self._lock = Lock()
         self.budget_usd: float | None = None      # list-price ceiling for the current run (None = no ceiling)
+        # Hard call ceilings per billable key ({"places_text_search": 534, "places_details_enterprise": 0}),
+        # counted across the pipeline runs of one job (`placed`, never cleared by reset()). A call over its
+        # ceiling is refused before it is sent, so a dollar ceiling can never let a paid call through.
+        self.caps: dict[str, int] = {}
+        self.placed: Counter[str] = Counter()
 
     def total(self) -> float:
         return round(sum(v * self.price(k) for k, v in self.counts.items()), 4)
@@ -64,6 +69,18 @@ class CostTracker:
     def add(self, key: str, n: int = 1) -> None:
         with self._lock:
             self.counts[key] += n
+            self.placed[key] += n
+
+    def set_caps(self, caps: dict[str, int] | None) -> None:
+        """Start a job with these hard call ceilings (None / {} = no ceilings)."""
+        with self._lock:
+            self.caps = {k: max(0, int(v)) for k, v in (caps or {}).items()}
+            self.placed.clear()
+
+    def allow(self, key: str) -> bool:
+        """True when one more call of `key` stays within its hard ceiling (keys without one: always)."""
+        with self._lock:
+            return key not in self.caps or self.placed[key] < self.caps[key]
 
     def price(self, key: str) -> float:
         raw = os.getenv(f"PRICE_{key.upper()}")

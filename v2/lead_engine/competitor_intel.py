@@ -259,6 +259,8 @@ def nearby_from_places(lat: float, lng: float, radius_m: float | None = None) ->
     """Places API (New) Nearby Search with reviews (optional, billable)."""
     if not (settings.google_places_api_key and settings.competitor_nearby):
         return []
+    if not costs.tracker.allow("places_nearby_reviews"):
+        return []
     body = {"includedTypes": ["condominium_complex", "apartment_building", "apartment_complex", "shopping_mall",
                               "hospital", "corporate_office"],
             "maxResultCount": 20,

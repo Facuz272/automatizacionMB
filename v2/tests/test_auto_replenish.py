@@ -226,9 +226,11 @@ def test_areas_rotate_and_exhausted_ones_are_skipped():
     led = Ledger()
     ar.sync_territories(led)
     first = ar.next_areas(led, "condo_onsite")
-    assert first[0] == "Miami Beach" and "Fort Lauderdale" in first
-    ar.record_area(led, "condo_onsite", "Miami Beach", accepted=12, exhausted=False)
-    assert ar.next_areas(led, "condo_onsite")[-1] == "Miami Beach"            # worked: goes to the back
+    assert first == ["Miami-Dade", "South Broward"]                          # the tenant's strict service regions
+    led.conn.execute("INSERT INTO territories (kind, area, rank) VALUES ('condo_onsite', 'Fort Lauderdale', 9)")
+    assert "Fort Lauderdale" not in ar.next_areas(led, "condo_onsite")      # an old area is never offered again
+    ar.record_area(led, "condo_onsite", "Miami-Dade", accepted=12, exhausted=False)
+    assert ar.next_areas(led, "condo_onsite")[-1] == "Miami-Dade"             # worked: goes to the back
     ar.record_area(led, "cab_firm", "Miami-Dade", accepted=0, exhausted=True)
     assert ar.next_areas(led, "cab_firm") == ["Broward"]
     # one of CAB's two areas worked out is no alert while firms remain
@@ -254,6 +256,8 @@ def crm(monkeypatch):
     monkeypatch.setattr(daily, "post_slack", lambda text, url=None: state.slack.append(text) or True)
     monkeypatch.setattr(pipeline, "resend_pending", lambda: {"resent": [], "still_pending": []})
     monkeypatch.setattr(feedback, "sync", lambda ledger=None: {"ok": True})
+    from lead_engine import backfill
+    monkeypatch.setattr(backfill, "fetch_unenriched", lambda *a, **k: [])     # never the real CRM in tests
     return state
 
 
@@ -278,7 +282,7 @@ def test_run_fills_by_area_within_the_budget(crm, monkeypatch):
 
     def fake_slice(kind, area, n, *, commit, budget_left, use_ai=True):
         calls.append((kind, area, n, round(budget_left, 2)))
-        got = 0 if area == "Miami Beach" else min(n, 60)                   # Miami Beach is exhausted
+        got = 0 if area == "Miami-Dade" else min(n, 60)                   # Miami-Dade is exhausted
         crm.pool += got if commit else 0
         return {"kind": kind, "area": area, "quota": n, "batch": f"b-{len(calls)}", "accepted": got,
                 "with_email": got // 2, "inserted": got if commit else 0, "would_insert": got,
@@ -286,12 +290,12 @@ def test_run_fills_by_area_within_the_budget(crm, monkeypatch):
     monkeypatch.setattr(ar, "run_slice", fake_slice)
     monkeypatch.setenv("REPLENISH_MAX_COST_USD", "8")
     s = ar.run(commit=True)
-    assert calls[0][:2] == ("condo_onsite", "Miami Beach") and calls[1][:2] == ("condo_onsite", "Sunny Isles Beach")
+    assert calls[0][:2] == ("condo_onsite", "Miami-Dade") and calls[1][:2] == ("condo_onsite", "South Broward")
     assert s["cost_list_usd"] <= 8 + 0.04 * 60 and any("tope de costo" in a for a in s["alerts"])
     assert s["inserted"] == s["accepted"] and s["pool_after"] == crm.pool and s["with_email"] * 2 == s["accepted"]
     assert s["cost_net_usd"] == 0.0                                          # within the 1,000 free Details calls
     led = Ledger()
-    assert led.conn.execute("SELECT exhausted FROM territories WHERE kind='condo_onsite' AND area='Miami Beach'"
+    assert led.conn.execute("SELECT exhausted FROM territories WHERE kind='condo_onsite' AND area='Miami-Dade'"
                             ).fetchone() == (1,)
     row = led.conn.execute("SELECT committed, pool_before, inserted FROM replenish_runs").fetchone()
     assert row[0] == 1 and row[1] == 42 and row[2] == s["inserted"]

@@ -18,6 +18,14 @@ LABEL = {
     "clinic": "Clínica/Hospital",
 }
 
+# Explicit CRM verticals (`Lead.crm_vertical`) that have their own Ficha label; the rest use LABEL. The CRM
+# card (mbguiaclientes lead-brief.ts) reads the first Ficha fact as the vertical once it knows the name.
+CRM_VERTICALS = ("condo", "cab_firm", "multifamily", "hotel", "plaza", "commercial", "clinic")
+CRM_LABEL = {
+    "multifamily": "Multifamily (edificio de alquiler)",
+    "hotel": "Hotel",
+}
+
 # Google Places types → vertical (first match wins).
 PLACES_TYPES = [
     ({"hospital", "doctor", "medical_lab", "dental_clinic", "medical_clinic", "physiotherapist", "dentist"}, "clinic"),

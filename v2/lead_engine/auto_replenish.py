@@ -35,7 +35,11 @@ from .state import Ledger
 # 0.091 because 143 of its buildings had no phone in Google). The plan runs kinds in this order, so a budget
 # that runs out cuts the costliest source.
 DEFAULT_MIX = {"condo_onsite": 0.45, "cab_firm": 0.40, "condo_portfolio": 0.15}
-PRIORITY = ("condo_onsite", "cab_firm", "condo_portfolio", "commercial", "plaza")
+# US$ 0 sources (official phone in the DBPR lodging registry, no Places) run first. They join the default mix
+# only with REPLENISH_LODGING=true (LODGING_MIX shares), so nothing imports them before the CRM is ready.
+FREE_KINDS = ("multifamily", "hotel")
+LODGING_MIX = {"multifamily": 0.35, "hotel": 0.10}
+PRIORITY = ("multifamily", "hotel", "condo_onsite", "cab_firm", "condo_portfolio", "commercial", "plaza")
 KINDS = {
     # kind: (pipeline source, strategy, vertical)
     "condo_onsite": ("dbpr", "onsite", None),
@@ -43,7 +47,10 @@ KINDS = {
     "cab_firm": ("cab", "portfolio", None),
     "commercial": ("pa", "onsite", "commercial"),
     "plaza": ("pa", "onsite", "plaza"),
+    "multifamily": ("lodging", "onsite", "multifamily"),
+    "hotel": ("lodging", "onsite", "hotel"),
 }
+PLACES_SKUS = ("places_text_search", "places_text_search_reviews", "places_details_enterprise", "places_nearby_reviews")
 CAB_AREAS = {"Miami-Dade": "23", "Broward": "16"}
 COMMERCIAL_AREAS = ["Miami", "Miami Beach", "Doral", "Coral Gables", "Aventura", "Hialeah"]
 ALERT_DAYS = 5          # warn when a source has fewer pending candidates than this many days of its quota
@@ -97,6 +104,14 @@ def demand(health: dict[str, Any] | None, *, floor_days: float | None = None, ta
                    + (f" (tope {max_leads})" if target - pool > max_leads else "")}
 
 
+def lodging_enabled() -> bool:
+    return os.getenv("REPLENISH_LODGING", "").strip().lower() in ("1", "true", "yes")
+
+
+def free_tier_only() -> bool:
+    return os.getenv("REPLENISH_FREE_TIER_ONLY", "").strip().lower() in ("1", "true", "yes")
+
+
 def mix() -> dict[str, float]:
     raw = os.getenv("REPLENISH_MIX")
     if raw:
@@ -106,7 +121,7 @@ def mix() -> dict[str, float]:
                 return m
         except (ValueError, AttributeError):
             logger.warning("REPLENISH_MIX inválido; se usa el mix por defecto")
-    return dict(DEFAULT_MIX)
+    return {**DEFAULT_MIX, **(LODGING_MIX if lodging_enabled() else {})}
 
 
 def ordered(plan: dict[str, int]) -> dict[str, int]:
@@ -150,6 +165,9 @@ def areas_for(kind: str) -> list[str]:
         return list(CAB_AREAS)
     if kind in ("commercial", "plaza"):
         return list(COMMERCIAL_AREAS)
+    if kind in FREE_KINDS:                            # the tenant's service regions (Miami-Dade, South Broward)
+        from . import zone
+        return list(zone.regions())
     strategy = KINDS[kind][1]
     return list(dict.fromkeys(cities_for(strategy)))
 
@@ -164,11 +182,13 @@ def sync_territories(ledger: Ledger) -> None:
 
 
 def next_areas(ledger: Ledger, kind: str) -> list[str]:
-    """Areas of a kind not exhausted: never-run ones first in the tenant's order, then worked longest ago."""
+    """Areas of a kind not exhausted: never-run ones first in the tenant's order, then worked longest ago.
+    Areas the tenant no longer lists (an old city after the service area changed) are never offered."""
+    current = set(areas_for(kind))
     rows = _conn(ledger).execute(
         "SELECT area FROM territories WHERE kind = ? AND exhausted = 0 ORDER BY last_run_at IS NOT NULL, "
         "last_run_at, rank, area", (kind,)).fetchall()
-    return [r[0] for r in rows]
+    return [r[0] for r in rows if r[0] in current]
 
 
 def record_area(ledger: Ledger, kind: str, area: str, accepted: int, exhausted: bool) -> None:
@@ -183,14 +203,18 @@ def remaining_inventory(ledger: Ledger, kind: str) -> int | None:
     """Candidates of a source not yet worked and not already in the CRM (local registries only, no network);
     None for sources without a local list (cadastre seeds)."""
     from . import crm_names
-    from .collectors import cab_seed, dbpr_seed
+    from .collectors import cab_seed, dbpr_seed, lodging_seed
 
-    source, strategy, _ = KINDS[kind]
-    if source not in ("cab", "dbpr"):
+    source, strategy, vertical = KINDS[kind]
+    if source not in ("cab", "dbpr", "lodging"):
         return None
     try:
-        leads = ((cab_seed.to_lead(f) for f in cab_seed.candidates()) if source == "cab"
-                 else dbpr_seed.collect(strategy, 10 ** 6))
+        if source == "lodging":
+            leads = (lodging_seed.to_lead(g, vertical) for g in lodging_seed.candidates(vertical, region_names=[]))
+        elif source == "cab":
+            leads = (cab_seed.to_lead(f) for f in cab_seed.candidates())
+        else:
+            leads = dbpr_seed.collect(strategy, 10 ** 6)
         return sum(1 for l in leads if not ledger.should_skip(l) and not crm_names.known(l))
     except Exception as exc:                          # noqa: BLE001 — a missing registry is not an alert
         logger.warning("inventario de {} no disponible: {}", kind, exc)
@@ -223,6 +247,16 @@ def places_sku() -> str:
     if settings.places_mode == "details":
         return "places_details_enterprise"
     return "places_text_search_reviews" if settings.places_reviews else "places_text_search"
+
+
+def free_tier_caps(ledger: Ledger) -> dict[str, int]:
+    """Hard call ceilings for REPLENISH_FREE_TIER_ONLY: the SKU this configuration bills may use only what its free
+    monthly usage still covers; every other Places SKU (Place Details, Nearby, reviews…) gets 0 calls."""
+    used = usage_this_month(ledger)
+    sku = places_sku()
+    caps = {k: 0 for k in PLACES_SKUS}
+    caps[sku] = max(0, costs.FREE_MONTHLY.get(sku, 0) - used.get(sku, 0))
+    return caps
 
 
 def free_tier_budget(ledger: Ledger, claude_allowance: float | None = None) -> dict[str, Any]:
@@ -263,12 +297,15 @@ def _area(kind: str, area: str):
     before_cities, before_vertical = settings.target_cities, settings.seed_vertical
     before_details = settings.places_details_max
     before_cab = os.environ.get("CAB_COUNTIES")
+    before_regions = os.environ.get("LODGING_REGIONS")
     source, strategy, vertical = KINDS[kind]
     try:
         if details_max(kind):
             object.__setattr__(settings, "places_details_max", details_max(kind))
         if kind == "cab_firm":
             os.environ["CAB_COUNTIES"] = CAB_AREAS[area]
+        elif source == "lodging":
+            os.environ["LODGING_REGIONS"] = area
         else:
             object.__setattr__(settings, "target_cities", {**(before_cities or {}), strategy: [area]})
         if vertical:
@@ -278,10 +315,11 @@ def _area(kind: str, area: str):
         object.__setattr__(settings, "target_cities", before_cities)
         object.__setattr__(settings, "seed_vertical", before_vertical)
         object.__setattr__(settings, "places_details_max", before_details)
-        if before_cab is None:
-            os.environ.pop("CAB_COUNTIES", None)
-        else:
-            os.environ["CAB_COUNTIES"] = before_cab
+        for name, value in (("CAB_COUNTIES", before_cab), ("LODGING_REGIONS", before_regions)):
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 def _batch_stats(out) -> dict[str, Any]:
@@ -353,7 +391,8 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
         plan = ordered({k: q for k, q in split(d.get("deficit") or 0, shares).items() if q > 0})
         budget = env_float("REPLENISH_MAX_COST_USD", 10.0) if max_cost is None else max_cost
         free = free_tier_budget(ledger)
-        if os.getenv("REPLENISH_FREE_TIER_ONLY", "").strip().lower() in ("1", "true", "yes"):
+        caps = free_tier_caps(ledger) if free_tier_only() else {}
+        if free_tier_only():
             budget = min(budget, free["budget_usd"])
         if plan_only or not d["run"]:
             s = {"skipped": not d["run"], "plan_only": plan_only, "why": d["why"], "demand": d, "plan": plan,
@@ -361,7 +400,7 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
                  "places": {"mode": settings.places_mode, "reviews": settings.places_reviews,
                             "nearby": settings.competitor_nearby, "details_max": settings.places_details_max,
                             "details_max_by_kind": {k: details_max(k) for k in plan if details_max(k)}},
-                 "free_tier": free, "budget_usd": budget}
+                 "free_tier": free, "budget_usd": budget, "places_call_caps": caps}
             if plan_only:
                 s["inventory"] = {k: remaining_inventory(ledger, k) for k in plan}
             if slack and not plan_only:
@@ -370,6 +409,7 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
 
         spent, slices, alerts = 0.0, [], []
         month_used = usage_this_month(ledger)
+        costs.tracker.set_caps(caps)                  # hard call ceilings for the whole job (free tier only)
         counts_total: dict[str, int] = {}
         dead = None
         if os.getenv("REPLENISH_DEAD_PHONES", "true").strip().lower() not in ("0", "false", "no"):
@@ -383,6 +423,7 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
             except Exception as exc:                        # noqa: BLE001 — never blocks the refill
                 logger.exception("teléfonos muertos: {}", exc)
                 alerts.append(f"teléfonos muertos falló: {exc.__class__.__name__}")
+        shortfall = 0
         for kind, quota in plan.items():
             left = quota
             for area in next_areas(ledger, kind):
@@ -405,7 +446,26 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
                     alerts.append(f"CRM: {r['crm_error']}")
             if left > 0:
                 alerts.append(f"{kind}: faltaron {left} (zonas agotadas o tope de costo)")
+                shortfall += left
+        # What a paid source could not fill (free tier used up, budget, areas exhausted) goes to the US$ 0 sources.
+        for kind in (k for k in FREE_KINDS if k in plan and shortfall > 0):
+            for area in next_areas(ledger, kind):
+                if shortfall <= 0:
+                    break
+                try:
+                    r = run_slice(kind, area, shortfall, commit=commit, budget_left=max(0.0, budget - spent),
+                                  use_ai=use_ai)
+                except Exception as exc:                    # noqa: BLE001
+                    logger.exception("auto-replenish {} / {}: {}", kind, area, exc)
+                    continue
+                spent += r["cost_usd"]
+                for k, v in r["counts"].items():
+                    counts_total[k] = counts_total.get(k, 0) + v
+                record_area(ledger, kind, area, r["accepted"], exhausted=r["accepted"] == 0)
+                slices.append({**r, "spill": True})
+                shortfall -= r["inserted"] if commit else r["accepted"]
         costs.tracker.budget_usd = None
+        costs.tracker.set_caps(None)
         if spent >= budget:
             alerts.append(f"se alcanzó el tope de costo US$ {budget:g}")
         alerts += inventory_alerts(ledger, plan, d.get("daily"))

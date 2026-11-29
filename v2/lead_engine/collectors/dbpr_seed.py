@@ -65,6 +65,7 @@ class Area(NamedTuple):
     zips: set[str]                     # ZIP aliases (neighbourhoods, restricted cities)
     restricted: dict[str, set[str]]    # canonical city -> the only ZIPs it may use
     exclude: set[str]                  # never in the area
+    regions: frozenset = frozenset()   # ZIPs of tenant service regions named in the list ("Miami-Dade")
 
 
 _CANON = {"FT LAUDERDALE": "FORT LAUDERDALE", "FT. LAUDERDALE": "FORT LAUDERDALE", "HALLANDALE": "HALLANDALE BEACH",
@@ -76,10 +77,14 @@ def canon_city(c: str | None) -> str:
     return _CANON.get(n, n)
 
 
-def in_area(postal_city: str | None, zip_code: str | None, area: Area) -> bool:
+def in_area(postal_city: str | None, zip_code: str | None, area: Area, vertical: str | None = None) -> bool:
+    from .. import zone
+
     z = (zip_code or "")[:5]
-    if z in area.exclude:
+    if z in area.exclude or not zone.allowed(z, vertical):      # the tenant's strict ZIP list always wins
         return False
+    if z in area.regions:
+        return True
     city = _norm_city(postal_city or "")
     canon = _CANON.get(city, city)
     if canon in area.restricted:                     # e.g. Fort Lauderdale: only its east-corridor ZIPs
@@ -99,16 +104,22 @@ def area_filter(cities: list[str], restrictions: dict | None = None, exclude: li
     `zip_restrictions` / `exclude_zips` by default)."""
     restrictions = settings.zip_restrictions if restrictions is None else restrictions
     exclude = settings.exclude_zips if exclude is None else exclude
+    from .. import zone
+
     restricted = {canon_city(k): {str(z)[:5] for z in v} for k, v in (restrictions or {}).items()}
-    names, zips = set(), set()
+    by_region = {name.upper(): zips for name, zips in zone.regions().items()}
+    names, zips, regions = set(), set(), set()
     for c in cities:
+        if c.strip().upper() in by_region:          # a whole service region ("Miami-Dade", "South Broward")
+            regions |= by_region[c.strip().upper()]
+            continue
         n = _norm_city(c)
         if _CANON.get(n, n) in restricted:
             zips |= restricted[_CANON.get(n, n)]
             continue
         names.add(n)
         zips |= CITY_ZIPS.get(n, set())
-    return Area(names, zips, restricted, {str(z)[:5] for z in exclude or []})
+    return Area(names, zips, restricted, {str(z)[:5] for z in exclude or []}, frozenset(regions))
 
 
 def classify(route_type: str) -> str | None:

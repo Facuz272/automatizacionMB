@@ -44,7 +44,11 @@ def candidates(conn: sqlite3.Connection | None = None, county_codes: tuple[str, 
         f"AND active = 1 AND county_code IN ({','.join('?' * len(codes))}) ORDER BY license_id",
         codes).fetchall()
     firms: dict[str, dict] = {}
+    from .. import zone
+
     for r in rows:
+        if not zone.allowed((r[5] or "")[:5]):        # the firm's office must be in the strict service ZIPs
+            continue
         key = r[3] or r[1]
         if key in firms:
             firms[key]["licenses"].append(r[0])

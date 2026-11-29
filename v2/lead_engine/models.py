@@ -225,15 +225,29 @@ class Lead:
     def secondary_phones(self) -> list[dict[str, Any]]:
         return [p for p in self.phones if p["number"] != self.phone and p["label"] != "fax"]
 
+    def crm_vertical(self) -> str:
+        """The explicit vertical sent to the CRM (`vertical`): condo | cab_firm | multifamily | hotel | plaza |
+        commercial | clinic. A collector may set it (evidence `crm_vertical`); otherwise it is derived."""
+        explicit = self.evidence.get("crm_vertical")
+        if explicit:
+            return explicit
+        if self.source == "cab" or self.evidence.get("lead_kind") == "management_firm":
+            return "cab_firm"
+        if self.lodging.get("kind") in ("hotel", "motel", "apart-hotel") and self.vertical == "commercial":
+            return "hotel"
+        return "condo" if self.vertical == "community" else self.vertical
+
     def brief(self) -> str:
         """One-line 'Ficha' for the setter: physical facts + labelled phones + score."""
-        from .verticals import label as vertical_label
+        from .verticals import CRM_LABEL, label as vertical_label
 
         b = self.building or {}
         prop = self.cadastre or {}
         # A CRM lead that is a management firm itself (backfill of older leads) is not a building.
         parts: list[str] = ["Administradora de propiedades" if self.evidence.get("lead_kind") == "management_firm"
-                            else vertical_label(self.vertical)]
+                            else CRM_LABEL.get(self.evidence.get("crm_vertical") or "") or vertical_label(self.vertical)]
+        for fact in self.evidence.get("ficha_facts") or []:      # collector facts (e.g. a lodging portfolio)
+            parts.append(fact)
         if prop.get("year_built"):
             parts.append(f"construido {prop['year_built']}")
         if b.get("levels"):
@@ -248,7 +262,9 @@ class Lead:
         if prop.get("owner_name") and self.vertical != "community":
             from .dbpr import _title_case
             parts.append(f"propietario {_title_case(prop['owner_name'])}" + (f" (c/o {_title_case(prop['care_of'])})" if prop.get("care_of") else ""))
-        if self.lodging.get("rooms"):
+        if self.lodging.get("rooms") and self.lodging.get("rank") == "NAPT":
+            parts.append(f"{self.lodging['rooms']} unidades de alquiler (licencia DBPR)")
+        elif self.lodging.get("rooms"):
             parts.append(f"{self.lodging['kind']} con {self.lodging['rooms']} habitaciones")
         if b.get("roof"):
             parts.append(f"techo {roof_es(b['roof'])}")
@@ -354,5 +370,8 @@ class Lead:
             "properties_count": self.properties_count if self.properties_count and self.properties_count > 0 else None,
             "source": clip(f"{source}:{self.source}", 60),
             "import_batch_id": batch_id,
+            # Explicit vertical: the CRM drops unknown keys today (zod object) and stores it once `leads.vertical`
+            # exists; the Ficha carries the same label for older CRM builds.
+            "vertical": self.crm_vertical(),
         }
         return {k: v for k, v in payload.items() if v is not None and v != ""}

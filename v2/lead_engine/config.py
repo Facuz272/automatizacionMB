@@ -106,6 +106,10 @@ class Settings:
     # `daily` multi-vertical mix: [{"name", "share", "seed": dbpr|pa|npi, "strategy", "vertical"?}, …]
     daily_mix: list = field(default_factory=list)
     exclude_zips: list = field(default_factory=list)
+    # Strict service area: {"Miami-Dade": ["33010-33018", …], "South Broward": ["33004", …]} (zone.py). Empty =
+    # the city lists above decide. ZIPs one vertical never takes: {"hotel": ["33139", …]}.
+    service_zips: dict = field(default_factory=dict)
+    vertical_exclude_zips: dict = field(default_factory=dict)
     # Per-strategy city lists from a tenant profile (wins over TARGET_CITIES env)
     target_cities: dict = field(default_factory=dict)
     tenant: str | None = field(default_factory=lambda: os.getenv("TENANT") or None)

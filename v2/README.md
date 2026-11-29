@@ -184,11 +184,17 @@ Residential 37 edificios / 5.728 unidades (82 / 16.380 en todo el padrón); Cast
 edificios (sin Bonaventure ni el oeste de Broward), 2 de 5 analizados en ventana Milestone. Seacrest y Campbell, casi todo Palm Beach, salen
 del top 15.
 
-**Corredor este de Broward.** En el perfil, `zip_restrictions` limita Fort Lauderdale, Hollywood y
-Hallandale Beach a sus códigos postales costeros/este (Fort Lauderdale: 33301, 33304-33306, 33308,
-33309, 33311, 33312, 33315, 33316, 33334; Hollywood: 33019-33021; Hallandale: 33009) y
-`exclude_zips` saca siempre el oeste lejano (33325-33327, 33330-33332: Bonaventure, Weston). Vale
-para el ranking de portafolios, la semilla DBPR y la semilla del catastro.
+**Zona de servicio estricta (desde el 29/11/2026).** `service_zips` en el perfil lista los ZIP que se
+atienden por región: Miami-Dade (33010–33018, 33030–33035, 33039, 33054–33056, 33101–33199) y Sur de Broward
+debajo de I-595 / Griffin Rd (33004, 33009, 33019–33021, 33023–33029, 33312, 33314, 33328, 33330). Nada fuera
+de esa lista pasa: ni Broward norte (33060–33099, 33301…), ni Palm Beach, ni los Cayos (33036/33037).
+`vertical_exclude_zips.hotel` saca además la franja costera para hoteles (33109, 33139–33141, 33149, 33154,
+33160, 33019). Se aplica en las semillas (DBPR condos, CAB, alojamiento), antes de cualquier llamada paga
+(`zone.problem` en el pipeline) y otra vez antes de aceptar el lead. `target_cities` usa los nombres de las
+regiones ("Miami-Dade", "South Broward"), que son también las zonas de `auto-replenish`.
+
+El corredor por ciudades (`zip_restrictions` / `exclude_zips`) sigue soportado para perfiles sin
+`service_zips`.
 
 **Permisos y 40/50 años en Fort Lauderdale.** La capa pública de permisos de la ciudad
 (gis.fortlauderdale.gov, ~0,5 s, 200 mil permisos; datos hasta mar-2026) se consulta con 5 s de tope:
@@ -372,6 +378,28 @@ python -m lead_engine --tenant mb_softwash auto-replenish --commit    # la carga
 `--plan` muestra `free_tier` (SKU en uso, llamadas usadas / libres del mes según `state.db`) y el tope
 efectivo: con `REPLENISH_FREE_TIER_ONLY=true` nunca más que lo que cubre el cupo gratis (US$ 30 ≈ 857 llamadas
 de US$ 0,035). Desde el 1/12 vuelve el perfil `PLACES_MODE=details` del `.env` de AWS.
+
+**Tope duro de llamadas.** Con `REPLENISH_FREE_TIER_ONLY=true` el plan muestra `places_call_caps`: el SKU en
+uso puede hacer solo las llamadas gratis que le quedan en el mes, y todo otro SKU de Places (Place Details,
+Nearby, reseñas) queda en 0. Una llamada por encima de su tope se rechaza antes de enviarse
+(`costs.tracker.allow`), así que el tope en dólares nunca deja pasar una llamada paga.
+
+### Fuentes US$ 0: multifamily y hoteles (padrón DBPR de alojamiento)
+
+```bash
+python -m lead_engine --tenant mb_softwash run --seed lodging --vertical multifamily --limit 20 --dry-run
+python -m lead_engine --tenant mb_softwash run --seed lodging --vertical hotel --limit 20 --dry-run
+```
+
+- `multifamily`: NAPT activos con `LODGING_MULTIFAMILY_MIN_UNITS`+ unidades (25; 10 para la reserva).
+- `hotel`: `LODGING_HOTEL_RANKS` (HOTL; `HOTL,MOTL` suma moteles) de `LODGING_HOTEL_MIN_ROOMS`–
+  `LODGING_HOTEL_MAX_ROOMS` habitaciones (20–150), sin la franja costera.
+- El teléfono es el oficial del padrón: nunca se llama a Places. Un lead por teléfono; si el mismo número
+  atiende varios edificios, la Ficha lo dice ("mismo teléfono: N edificios") y el gancho propone un contrato
+  recurrente multi-edificio. El payload lleva `vertical` (`multifamily` / `hotel`; los demás `condo`,
+  `cab_firm`…): el CRM lo ignora hasta tener `leads.vertical`.
+- En `auto-replenish` entran solo con `REPLENISH_LODGING=true` (o en `REPLENISH_MIX`), corren primero (costo
+  0) y reciben lo que las fuentes pagas no llegan a cubrir (cupo gratis agotado, zonas agotadas).
 
 ### Feedback del CRM (`feedback`, paso 0 de `daily`)
 

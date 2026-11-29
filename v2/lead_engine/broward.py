@@ -36,10 +36,22 @@ def reset() -> None:
     _disabled = False
 
 
+def is_broward_zip(z: str) -> bool:
+    n = int(z) if z.isdigit() else 0
+    return 33004 <= n <= 33009 or 33019 <= n <= 33029 or 33060 <= n <= 33099 or 33301 <= n <= 33399
+
+
 def allowed_zips() -> set[str]:
+    """Broward ZIPs the cadastre is queried for: the tenant's corridor restrictions plus the Broward part of
+    its strict service ZIPs (zone.py)."""
+    from . import zone
+
     zips: set[str] = set()
     for v in (settings.zip_restrictions or {}).values():
         zips |= {str(z)[:5] for z in v}
+    zips |= {z for z in zone.service_zips() if is_broward_zip(z)}
+    if zone.restricted():
+        zips &= set(zone.service_zips())
     return zips
 
 
@@ -118,9 +130,17 @@ SEED_FIELDS = ("FOLIO_NUMBER,NAME_LINE_1,NAME_LINE_2,SITUS_STREET_NUMBER,SITUS_S
                "JUST_BUILDING_VALUE,JUST_LAND_VALUE,ADDRESS_LINE_1,CITY,ZIP")
 
 
+# South Broward postal cities (south of I-595 / Griffin Rd) for addresses built from the tax roll.
+SOUTH_BROWARD_CITY = {"33004": "Dania Beach", "33009": "Hallandale Beach", "33019": "Hollywood", "33020": "Hollywood",
+                      "33021": "Hollywood", "33023": "Hollywood", "33024": "Hollywood", "33025": "Miramar",
+                      "33026": "Pembroke Pines", "33027": "Miramar", "33028": "Pembroke Pines",
+                      "33029": "Pembroke Pines", "33312": "Fort Lauderdale", "33314": "Davie", "33328": "Davie",
+                      "33330": "Davie"}
+
+
 def zip_city() -> dict[str, str]:
-    """Corridor ZIP → display city, from the tenant's zip_restrictions keys."""
-    out = {}
+    """Corridor ZIP → display city, from the tenant's zip_restrictions keys (South Broward postal cities first)."""
+    out = dict(SOUTH_BROWARD_CITY)
     for city, zips in (settings.zip_restrictions or {}).items():
         name = city.replace(" FL", "").strip()
         for z in zips:

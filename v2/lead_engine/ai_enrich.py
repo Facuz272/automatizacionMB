@@ -53,7 +53,12 @@ inspection, next board meeting;
 dumpster pads, night work without closing stores;
   commercial (Edificio Comercial): corporate image, facade and glass, main entrance, garage, after-hours work;
   clinic (Clínica/Hospital): sanitary image at patient entrances, slippery walkways (fall risk), compliance, work \
-outside patient hours.
+outside patient hours;
+  multifamily (rental apartment building, no board): the property / community manager, a recurring monthly or \
+bi-monthly exterior maintenance plan (walkways, entrances, garage, pool deck), one contract for every building of \
+the same owner or phone;
+  hotel (small or medium inland hotel): the general manager or chief engineer, recurring bi-weekly or monthly \
+maintenance (porte-cochère, entrance, pool deck, exterior corridors) without disturbing guests.
 - contacts lists every decision maker found with a role; when the primary contact is a manager, you may name the \
 facilities/engineering contact as the second door ("si no está, pedir por el Chief Engineer …").
 - cadastre is the official Miami-Dade Property Appraiser record (year built, floors, area, owner): prefer it over \
@@ -124,7 +129,8 @@ def build_evidence(lead: Lead, people: list[tuple[str, str]], emails: list[str],
                          for p in lead.pain[:4]],
         "pain_score": lead.pain_score,
         "municipal_signals": [{"label": m["label"], "quote": m["quote"], "date": m.get("date")} for m in lead.municipal[:3]],
-        "vertical": lead.vertical,
+        "vertical": lead.evidence.get("crm_vertical") if lead.evidence.get("crm_vertical") in ("multifamily", "hotel")
+                    else lead.vertical,
         "contacts": lead.contacts[:6],
         "office_hours": lead.office_hours,
         "cadastre": {k: lead.cadastre.get(k) for k in ("year_built", "floors", "building_sqft", "units", "owner_name",

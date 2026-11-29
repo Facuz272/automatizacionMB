@@ -84,6 +84,9 @@ def _search(query: str, page_token: str | None, with_reviews: bool, page_size: i
     body: dict = {"textQuery": query, "regionCode": "us", "languageCode": "en", "pageSize": page_size}
     if page_token:
         body["pageToken"] = page_token
+    sku = "places_text_search_reviews" if with_reviews else "places_text_search"
+    if not costs.tracker.allow(sku):
+        raise PlacesError(f"tope de llamadas {sku} alcanzado (cupo gratis del mes): no se envía")
     headers = {
         "X-Goog-Api-Key": settings.google_places_api_key,
         "X-Goog-FieldMask": ",".join(BASE_FIELDS + (REVIEW_FIELDS if with_reviews else [])),
@@ -96,7 +99,7 @@ def _search(query: str, page_token: str | None, with_reviews: bool, page_size: i
             time.sleep(2 ** attempt)
             continue
         if r.status_code == 200:
-            costs.tracker.add("places_text_search_reviews" if with_reviews else "places_text_search")
+            costs.tracker.add(sku)
             return r.json()
         if r.status_code in (429, 500, 502, 503, 504):
             time.sleep(2 ** attempt)
@@ -138,6 +141,8 @@ def _search_ids(query: str, page_size: int = 5) -> list[str]:
 
 def _details(place_id: str) -> dict:
     """Place Details Enterprise for one id (name, address, types, phone, website; no reviews)."""
+    if not costs.tracker.allow("places_details_enterprise"):
+        raise PlacesError("tope de llamadas places_details_enterprise alcanzado: no se envía")
     headers = {"X-Goog-Api-Key": settings.google_places_api_key, "X-Goog-FieldMask": ",".join(DETAILS_FIELDS)}
     for attempt in range(1, 4):
         try:

@@ -19,8 +19,7 @@ pypdf = pytest.importorskip("pypdf")
 
 # ── 1. east Broward ─────────────────────────────────────────────────────────
 
-def test_mb_softwash_corridor_keeps_east_broward_and_drops_the_far_west():
-    tenant.use("mb_softwash")
+def test_mb_softwash_corridor_keeps_east_broward_and_drops_the_far_west(legacy_corridor):
     area = dbpr_seed.area_filter(["Fort Lauderdale", "Hollywood FL", "Hallandale Beach", "Miami Beach"])
     assert dbpr_seed.in_area("FORT LAUDERDALE", "33316", area) and dbpr_seed.in_area("FT LAUDERDALE", "33304", area)
     assert not dbpr_seed.in_area("FORT LAUDERDALE", "33326", area)        # Bonaventure / Weston
@@ -37,8 +36,7 @@ def test_without_restrictions_the_city_name_still_matches():
     assert dbpr_seed.in_area("FORT LAUDERDALE", "33326", area)
 
 
-def test_appraiser_seed_where_clause_uses_the_restricted_zips():
-    tenant.use("mb_softwash")
+def test_appraiser_seed_where_clause_uses_the_restricted_zips(legacy_corridor):
     w = appraiser_seed.where_clause("plaza", ["Fort Lauderdale", "Doral"], 20000)
     # Miami-Dade query: Doral by name; the east-Broward corridor is seeded from the Broward tax roll instead
     assert "TRUE_SITE_CITY = 'Doral'" in w and "Fort Lauderdale'" not in w and "33316" not in w and "33326" not in w
@@ -231,7 +229,11 @@ def test_mb_softwash_profile_carries_the_mix_and_corridor():
     mix = daily.validate_mix(data["daily_mix"])
     assert round(sum(s["share"] for s in mix), 2) == 1.0
     assert {s["seed"] for s in mix} == {"dbpr", "pa", "npi"}
-    assert "33326" in settings.exclude_zips and "33316" in settings.zip_restrictions["Fort Lauderdale"]
+    # Strict Miami-Dade + South Broward (2026-11-29): no Broward north of I-595, no Palm Beach, no Keys.
+    from lead_engine import zone
+    assert zone.allowed("33130") and zone.allowed("33027") and zone.allowed("33330") and zone.allowed("33056")
+    assert not any(zone.allowed(z) for z in ("33316", "33301", "33326", "33060", "33065", "33036", "33037", "33431"))
+    assert not zone.allowed("33139", "hotel") and zone.allowed("33139", "condo") and settings.min_units == 30
     assert valuation.RATES["facade"] == tuple(data["valuation_rates"]["facade"])
 
 

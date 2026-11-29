@@ -38,3 +38,28 @@ def _isolated_state(tmp_path, monkeypatch):
     valuation.RATES.clear()
     valuation.RATES.update(rates)
     broward.reset()
+
+
+# The east-Broward corridor profile MB used until 2026-11-29 (city lists + zip_restrictions, no strict ZIP list).
+# The production tenant now uses strict service ZIPs; the corridor feature itself stays supported and tested.
+LEGACY_CORRIDOR = {
+    "target_cities": {"onsite": ["Miami Beach", "Sunny Isles Beach", "Aventura", "Brickell Miami", "Key Biscayne",
+                                 "Bal Harbour", "North Miami Beach", "Hallandale Beach", "Hollywood FL",
+                                 "Fort Lauderdale"],
+                      "portfolio": ["Miami", "Doral", "Coral Gables", "Aventura", "Fort Lauderdale", "Hialeah"]},
+    "zip_restrictions": {"Fort Lauderdale": ["33301", "33304", "33305", "33306", "33308", "33309", "33311", "33312",
+                                             "33315", "33316", "33334"],
+                         "Hollywood FL": ["33019", "33020", "33021"], "Hallandale Beach": ["33009"]},
+    "exclude_zips": ["33325", "33326", "33327", "33330", "33331", "33332"],
+    "service_zips": {}, "vertical_exclude_zips": {}, "min_units": 50,
+}
+
+
+@pytest.fixture
+def legacy_corridor():
+    """mb_softwash with the old city-corridor geography."""
+    from lead_engine import tenant
+
+    data = tenant.use("mb_softwash")
+    tenant.apply(LEGACY_CORRIDOR)
+    return data

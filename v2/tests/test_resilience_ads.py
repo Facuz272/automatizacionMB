@@ -180,8 +180,7 @@ BCPA = [
 ]
 
 
-def test_broward_seed_record_and_where():
-    tenant.use("mb_softwash")
+def test_broward_seed_record_and_where(legacy_corridor):
     w = broward.seed_where("plaza", ["33021", "33009"], 20000)
     assert w == ("SITUS_ZIP_CODE IN (33009,33021) AND USE_CODE IN ('11','12','13','14','15','16') "
                  "AND BLDG_TOT_SQ_FOOTAGE >= 20000")
@@ -190,8 +189,7 @@ def test_broward_seed_record_and_where():
     assert r["care_of"] == "REGENCY CENTERS" and r["assessed_value"] == 50000000 and r["dor_code"] == "16"
 
 
-def test_pa_seed_merges_miami_dade_and_the_broward_corridor(monkeypatch):
-    tenant.use("mb_softwash")
+def test_pa_seed_merges_miami_dade_and_the_broward_corridor(monkeypatch, legacy_corridor):
     md_row = {"FOLIO": "3040", "TRUE_SITE_ADDR_NO_UNIT": "8888 SW 136 ST", "TRUE_SITE_CITY": "Miami", "TRUE_SITE_ZIP_CODE": "33176",
               "TRUE_OWNER1": "DADELAND STATION LLC", "BUILDING_ACTUAL_AREA": 150000, "DOR_CODE_CUR": "1600",
               "DOR_DESC": "COMMUNITY SHOPPING CENTER", "CONDO_FLAG": "N"}

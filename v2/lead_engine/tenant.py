@@ -28,7 +28,7 @@ TENANTS_DIR = Path(os.getenv("TENANTS_DIR", str(BASE_DIR / "tenants")))
 COMPANY_MAP = {"name": "company_name", "phone": "company_phone", "email": "company_email",
                "website": "company_website", "booking_url": "company_booking_url",
                "documents_available": "documents_available"}
-SETTINGS_KEYS = {"brand_color", "pdf_lang", "target_cities", "zip_restrictions", "exclude_zips", "field_rates", "daily_mix", "competitor_nearby", "min_units", "pvp_tiers", "allow_mgmt_firm_phone",
+SETTINGS_KEYS = {"brand_color", "pdf_lang", "target_cities", "zip_restrictions", "exclude_zips", "service_zips", "vertical_exclude_zips", "field_rates", "daily_mix", "competitor_nearby", "min_units", "pvp_tiers", "allow_mgmt_firm_phone",
                  "mgmt_phones"}
 ALLOWED = {"slug", "company", "valuation_rates", "inspectors", "notes"} | SETTINGS_KEYS
 
@@ -70,6 +70,15 @@ def apply(data: dict[str, Any], target=None) -> None:
         object.__setattr__(target, k, data[k])
     if data.get("pdf_lang") and data["pdf_lang"] not in ("en", "es"):
         raise TenantError("pdf_lang debe ser 'en' o 'es'")
+    for key in ("service_zips", "vertical_exclude_zips"):
+        from .zone import expand
+        for name, items in (data.get(key) or {}).items():
+            try:
+                zips = expand(items)
+            except (TypeError, ValueError) as exc:
+                raise TenantError(f"{key}.{name} inválido: {exc}") from exc
+            if any(len(z) != 5 for z in zips):
+                raise TenantError(f"{key}.{name}: los ZIP deben tener 5 dígitos")
     for comp, rate in (data.get("valuation_rates") or {}).items():
         if comp not in valuation.RATES or len(rate) != 3:
             raise TenantError(f"valuation_rates.{comp} inválido")

@@ -65,6 +65,9 @@ def _candidates(strategy: str, sources: list[str], max_candidates: int, seed: st
         elif src == "cab":
             from .collectors import cab_seed
             yield from cab_seed.collect(strategy, max_candidates)
+        elif src == "lodging":                        # DBPR lodging operators: official phone, no Places
+            from .collectors import lodging_seed
+            yield from lodging_seed.collect(settings.seed_vertical, max_candidates, strategy=strategy)
         elif src == "needs_phone":
             from .collectors import needs_phone
             yield from needs_phone.collect(seed, strategy, max_candidates)
@@ -673,11 +676,15 @@ def _run(strategy, limit, sources, seed, use_ai, use_apollo, precheck, send, com
             continue
         if skip_keys and (lead.source_id in skip_keys or (dbpr.address_key(lead.address) or "") in skip_keys):
             continue                          # already produced earlier in this daily mix
-        from . import crm_names
+        from . import crm_names, zone
         same = crm_names.known(lead)
         if same:                              # in the CRM under another phone: rejected before any paid lookup
             lead.evidence["crm_same_name"] = same
             reject(lead, "ya existe en el CRM")
+            continue
+        out_of_area = zone.problem(lead.address, lead.crm_vertical())
+        if out_of_area:                       # strict service ZIPs: rejected before any paid lookup
+            reject(lead, out_of_area)
             continue
         attempts += 1
         if attempts > max_candidates:
@@ -721,6 +728,10 @@ def _run(strategy, limit, sources, seed, use_ai, use_apollo, precheck, send, com
             continue
         if strategy == "pain" and not has_pain(lead):
             reject(lead, "sin señales de dolor en reseñas")
+            continue
+        out_of_area = zone.problem(lead.address, lead.crm_vertical())
+        if out_of_area:                       # the lookup moved the address outside the area
+            reject(lead, out_of_area)
             continue
         key = phone_key(lead.phone or "")
         if key in seen_keys or ledger.is_imported(lead.phone):
