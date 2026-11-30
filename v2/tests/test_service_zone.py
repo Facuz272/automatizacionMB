@@ -339,3 +339,13 @@ def test_cap_stop_never_marks_an_area_exhausted(monkeypatch, mb):
     assert calls == ["Miami-Dade"]                                  # the second area is not even started
     assert any("cupo gratis de Places agotado" in a for a in s["alerts"])
     assert ar.next_areas(Ledger(), "condo_portfolio") == ["South Broward", "Miami-Dade"]   # none exhausted
+
+
+def test_lodging_flag_extends_an_explicit_mix(monkeypatch):
+    monkeypatch.setenv("REPLENISH_MIX", json.dumps(ar.DEFAULT_MIX))       # the AWS template sets one
+    assert "multifamily" not in ar.mix()
+    monkeypatch.setenv("REPLENISH_LODGING", "true")
+    m = ar.mix()
+    assert m["multifamily"] == ar.LODGING_MIX["multifamily"] and m["condo_onsite"] == ar.DEFAULT_MIX["condo_onsite"]
+    monkeypatch.setenv("REPLENISH_MIX", json.dumps({"multifamily": 0.9, "condo_onsite": 0.1}))
+    assert ar.mix() == {"multifamily": 0.9, "condo_onsite": 0.1}           # explicit shares win

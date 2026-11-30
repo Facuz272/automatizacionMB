@@ -113,15 +113,20 @@ def free_tier_only() -> bool:
 
 
 def mix() -> dict[str, float]:
+    """REPLENISH_MIX (or DEFAULT_MIX); with REPLENISH_LODGING=true the US$ 0 lodging kinds are added with their
+    LODGING_MIX shares unless the mix already names one of them (then it is used as written)."""
+    base = dict(DEFAULT_MIX)
     raw = os.getenv("REPLENISH_MIX")
     if raw:
         try:
             m = {k: float(v) for k, v in json.loads(raw).items() if k in KINDS and float(v) > 0}
             if m:
-                return m
+                base = m
         except (ValueError, AttributeError):
             logger.warning("REPLENISH_MIX inválido; se usa el mix por defecto")
-    return {**DEFAULT_MIX, **(LODGING_MIX if lodging_enabled() else {})}
+    if lodging_enabled() and not any(k in base for k in FREE_KINDS):
+        base = {**LODGING_MIX, **base}
+    return base
 
 
 def ordered(plan: dict[str, int]) -> dict[str, int]:

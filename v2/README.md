@@ -335,8 +335,10 @@ python -m lead_engine auto-replenish --commit    # carga el Pool
   zona trabajada hace más tiempo; una zona que no da nada nuevo queda agotada y Slack avisa cuando quedan pocas.
 - **Administradoras CAB** (`--seed cab`): las 634 firmas con licencia CAB activa en Dade y Broward del padrón
   DBPR, primero las de mayor cartera; una búsqueda por firma da su oficina, teléfono y web.
-- **Places a costo mínimo** (`PLACES_MODE=details`): búsqueda IDs Only (sin cargo) y Place Details Enterprise
-  solo hasta encontrar la propiedad (`PLACES_DETAILS_MAX`, 2), sin reseñas ni Nearby.
+- **Places con presupuesto US$ 0** (plantilla AWS desde el 30/11): `PLACES_MODE=search` +
+  `REPLENISH_FREE_TIER_ONLY=true`, una Text Search Enterprise por edificio solo dentro del cupo gratis mensual,
+  tope duro 0 para Details / Nearby / reseñas, y `REPLENISH_LODGING=true` (multifamily y hoteles del padrón,
+  sin Places). `PLACES_MODE=details` (IDs Only + Details hasta el primer match) queda para cuando haya presupuesto.
 - **Orden por rendimiento:** onsite → CAB → cartera (mix 45/40/15); `PLACES_DETAILS_MAX_CONDO_PORTFOLIO=1`
   limita la cartera (muchos edificios sin Google) a una llamada de Details. Las alertas de inventario cuentan
   candidatos realmente pendientes por fuente (no zonas: CAB tiene solo dos por diseño).
@@ -377,7 +379,7 @@ python -m lead_engine --tenant mb_softwash auto-replenish --commit    # la carga
 
 `--plan` muestra `free_tier` (SKU en uso, llamadas usadas / libres del mes según `state.db`) y el tope
 efectivo: con `REPLENISH_FREE_TIER_ONLY=true` nunca más que lo que cubre el cupo gratis (US$ 30 ≈ 857 llamadas
-de US$ 0,035). Desde el 1/12 vuelve el perfil `PLACES_MODE=details` del `.env` de AWS.
+de US$ 0,035). La plantilla de AWS (`deploy/aws/env.aws.example`) usa este mismo perfil.
 
 **Tope duro de llamadas.** Con `REPLENISH_FREE_TIER_ONLY=true` el plan muestra `places_call_caps`: el SKU en
 uso puede hacer solo las llamadas gratis que le quedan en el mes, y todo otro SKU de Places (Place Details,

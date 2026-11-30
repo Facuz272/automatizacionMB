@@ -329,7 +329,8 @@ def test_timer_runs_at_three_miami_time_and_survives_downtime():
 def test_aws_env_template_is_dry_run_and_low_cost():
     env = dict(l.split("=", 1) for l in (DEPLOY / "env.aws.example").read_text().splitlines()
                if l and not l.startswith("#"))
-    assert env["REPLENISH_COMMIT"] == "false" and env["PLACES_MODE"] == "details"
+    assert env["REPLENISH_COMMIT"] == "false" and env["PLACES_MODE"] == "search"     # US$ 0 Places budget
+    assert env["REPLENISH_LODGING"] == "true"
     assert env["PLACES_REVIEWS"] == "false" and env["COMPETITOR_NEARBY"] == "false"
     assert env["ANTHROPIC_MODEL"] == "claude-haiku-5-5"
     assert all(not env[k] for k in ("GOOGLE_PLACES_API_KEY", "ANTHROPIC_API_KEY", "CRM_WEBHOOK_SECRET"))
