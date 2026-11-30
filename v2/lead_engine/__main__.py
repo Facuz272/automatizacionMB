@@ -172,6 +172,16 @@ def _main(argv: list[str] | None = None) -> int:
                                       else "mb_softwash"))
     if prof:
         logger.info("Perfil de empresa: {}", prof.get("company", {}).get("name") or args.tenant)
+    from . import places_budget
+    if args.cmd in places_budget.GUARDED_COMMANDS:
+        # Hard Places ceilings for every command that can call Google (auto-replenish sets its own): 0 calls
+        # when nothing is imported, only the free monthly calls left with REPLENISH_FREE_TIER_ONLY=true.
+        return places_budget.run_guarded(lambda: _dispatch(args), commit=bool(getattr(args, "commit", False)),
+                                         label=args.cmd)
+    return _dispatch(args)
+
+
+def _dispatch(args) -> int:
     if args.cmd == "preflight":
         from . import preflight
         checks = preflight.run(network=not args.offline)

@@ -10,7 +10,8 @@
 
 One lead per phone: an owner or management firm with several buildings answers one line, so the largest
 property carries the phone and the Ficha says how many buildings (and units) share it — the angle for one
-recurring contract across the portfolio. LODGING_REGIONS (comma-separated tenant region names, e.g.
+recurring contract across the portfolio. Local area codes (305/786/954/754) come first, multi-building first
+within them; the registry has no email, so the Ficha says "Teléfono + SMS". LODGING_REGIONS (comma-separated tenant region names, e.g.
 "Miami-Dade") narrows the seed to some regions; auto-replenish sets it per territory.
 """
 
@@ -27,6 +28,21 @@ from ..normalize import phone_key
 
 KINDS = ("multifamily", "hotel")
 HOTEL_COASTAL_NOTE = "tierra adentro"
+# Miami-Dade / Broward area codes: a local line usually reaches the property or its local manager; other area
+# codes are owners' or chains' head offices, called after the local ones.
+LOCAL_AREA_CODES = ("305", "786", "954", "754")
+CHANNEL_NOTE = "estrategia: Teléfono + SMS (sin email en padrón)"
+
+
+def is_local(phone: str | None) -> bool:
+    """+1305… / 305… → True for the South Florida area codes."""
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())[-10:]
+    return digits[:3] in LOCAL_AREA_CODES
+
+
+def rank_key(g: dict[str, Any]) -> tuple:
+    """Local phones first; within each, more buildings first, then more units (stable on the licence)."""
+    return (not is_local(g["phone"]), -len(g["properties"]), -g["units"], g["main"]["license_number"])
 
 
 def _int_env(name: str, default: int) -> int:
@@ -92,7 +108,7 @@ def candidates(kind: str, conn: sqlite3.Connection | None = None,
         g = groups.setdefault(k, {"phone": row["phone"], "main": row, "properties": [], "units": 0})
         g["properties"].append(row)
         g["units"] += row["units"] or 0
-    return sorted(groups.values(), key=lambda g: (-len(g["properties"]), -g["units"], g["main"]["license_number"]))
+    return sorted(groups.values(), key=rank_key)
 
 
 def _address(row: Any) -> str:
@@ -134,6 +150,9 @@ def ficha_facts(kind: str, g: dict[str, Any]) -> list[str]:
         others = ", ".join(_name(r) for r in g["properties"][1:3])
         facts.append(f"mismo teléfono: {n} edificios, {g['units']} unidades (incl. {others})")
     facts.append("foco: mantenimiento recurrente " + ("quincenal/mensual" if kind == "hotel" else "mensual/bimensual"))
+    if not is_local(main["phone"]):
+        facts.append("teléfono de oficina central fuera del área (pedir el contacto local)")
+    facts.append(CHANNEL_NOTE)
     return facts
 
 

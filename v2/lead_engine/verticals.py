@@ -20,9 +20,20 @@ LABEL = {
 
 # Explicit CRM verticals (`Lead.crm_vertical`) that have their own Ficha label; the rest use LABEL. The CRM
 # card (mbguiaclientes lead-brief.ts) reads the first Ficha fact as the vertical once it knows the name.
-CRM_VERTICALS = ("condo", "cab_firm", "multifamily", "hotel", "plaza", "commercial", "clinic")
+# Exactly the CRM's CHECK leads_vertical_check / VERTICAL_KEYS (mbguiaclientes src/lib/verticals.ts, 0081): the
+# importer rejects the whole row for any other value, so every engine vertical is mapped onto this list.
+CRM_VERTICALS = ("condo", "cab_firm", "multifamily", "hotel", "plaza", "hoa", "restaurant", "food_retail",
+                 "gas_station", "school_daycare", "clinic", "industrial", "other")
+# Engine verticals without a CRM key of the same name.
+TO_CRM = {"community": "condo", "commercial": "other"}
+
+
+def crm_key(vertical: str | None) -> str:
+    """The CRM vertical for an engine / collector vertical (unknown → "other", never a rejected value)."""
+    v = TO_CRM.get(vertical or "", vertical or "")
+    return v if v in CRM_VERTICALS else "other"
 CRM_LABEL = {
-    "multifamily": "Multifamily (edificio de alquiler)",
+    "multifamily": "Multifamily",           # = an alias in the CRM's verticals.ts (VERTICAL_ALIASES)
     "hotel": "Hotel",
 }
 
@@ -43,11 +54,11 @@ _NAME_HINTS = [
 # Vocabulary the rule hook and Claude use per vertical.
 VOCAB: dict[str, dict[str, Any]] = {
     "community": {
-        "audience": "la junta y los residentes",
+        "audience": "los residentes y la administración",
         "ask_for": "el/la Property Manager (LCAM)",
-        "surfaces": "fachada, balcones, garaje y áreas comunes",
-        "angle": "salitre y moho en fachada, recertificación / Milestone Inspection y la próxima asamblea de la junta",
-        "close": "inspección gratis y presupuesto para la próxima reunión de la junta",
+        "surfaces": "áreas comunes, veredas y accesos, garaje y pool deck",
+        "angle": "moho, salitre y manchas que vuelven cada pocas semanas en áreas comunes, veredas, garaje y pool deck",
+        "close": "plan de mantenimiento exterior recurrente (mensual o bimensual) con precio fijo por visita",
     },
     "plaza": {
         "audience": "los inquilinos y el tráfico peatonal",

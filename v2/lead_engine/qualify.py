@@ -71,20 +71,18 @@ def rule_qualify(lead: Lead) -> None:
 
 def surfaces_phrase(lead: Lead, max_items: int = 3) -> str:
     """Washable surfaces in the vertical's words, e.g. community: 'deck de piscina, garaje/parking multinivel y
-    fachada de 32 pisos expuesta al salitre'; plaza: 'aceras, frentes de locales, estacionamiento… y dumpster pads'."""
+    veredas, accesos y áreas comunes expuestas al salitre'; plaza: 'aceras, frentes de locales, estacionamiento… y dumpster pads'."""
     b = lead.building or {}
     if lead.vertical != "community":
         base = VOCAB[lead.vertical]["surfaces"]
         if b.get("levels") and lead.vertical == "commercial":
             base = base.replace("fachada", f"fachada de {b['levels']} pisos", 1)
         return base + (" expuestas al salitre" if b.get("coastal") else "")
-    items = [AMENITY_LABEL[a] for a in AMENITY_LABEL if a in (b.get("amenities") or {})][:max_items]
-    facade = "fachada"
-    if b.get("levels"):
-        facade += f" de {b['levels']} pisos"
-    if b.get("coastal"):
-        facade += " expuesta al salitre"
-    items.append(facade)
+    # Condos: what a recurring plan cleans every few weeks — the detected amenities, then walkways, entrances
+    # and common areas (the facade is a periodic job, not the recurring hook).
+    items = [AMENITY_LABEL[a] for a in AMENITY_LABEL if a in (b.get("amenities") or {})][:max_items - 1]
+    common = "veredas, accesos y áreas comunes" + (" expuestas al salitre" if b.get("coastal") else "")
+    items.append(common)
     return ", ".join(items[:-1]) + (" y " if len(items) > 1 else "") + items[-1]
 
 
@@ -94,7 +92,17 @@ def cluster_phrase(lead: Lead) -> str:
     if cl.get("count", 0) <= 1 or not sibs:
         return ""
     by = "misma administradora" if cl.get("by") == "company" else "mismo administrador"
-    return f" Proponer inspección combinada con {' y '.join(sibs)} ({by}, {cl['count']} condominios en la zona)."
+    return (f" Proponer el mismo plan recurrente para {' y '.join(sibs)} ({by}, {cl['count']} condominios en la zona), "
+            f"en una sola ruta.")
+
+
+# The condo offer (2026-11-30): recurring exterior maintenance, never a one-off wash, a board budget, a recertification
+# or a milestone window as the angle (those stay facts in the lead, not the pitch).
+RECURRING_PLAN = "plan de mantenimiento exterior recurrente (mensual o bimensual)"
+
+
+def recurring_offer(surfaces: str) -> str:
+    return f"un {RECURRING_PLAN} de {surfaces}, con precio fijo por visita"
 
 
 def default_hook(lead: Lead) -> str:
@@ -110,8 +118,10 @@ def default_hook(lead: Lead) -> str:
         who = f"{lead.contact_name} ({lead.contact_title})"
     surfaces = surfaces_phrase(lead)
     multi = cluster_phrase(lead)
-    if lead.pain:
-        top = lead.pain[0]
+    community = lead.vertical == "community"
+    pains = [p for p in lead.pain if not (community and p["source"] == "municipal")]   # condos: no recert angle
+    if pains:
+        top = pains[0]
         limit = 240 if top["source"] == "municipal" else 130     # official records are quoted whole
         quote = top["quote"] if len(top["quote"]) <= limit else top["quote"][: limit - 3] + "…"
         quote = quote.rstrip(" .")
@@ -125,16 +135,17 @@ def default_hook(lead: Lead) -> str:
         when = f" ({top['date']})" if top.get("date") else ""
         src = "Reseña" if top["source"] == "review" else "Su web"
         return (f"{src}{when} menciona {top['label']}: «{quote}». Pedir por {who} y ofrecer "
-                f"inspección gratis de {surfaces}.{multi}")
+                f"{recurring_offer(surfaces)}, para que no vuelva.{multi}")
     if lead.vertical != "community":
         owner = (lead.cadastre or {}).get("owner_name")
         lead_in = f"Propiedad de {_title_case(owner)}" + (f", administrada por {lead.management_company}" if lead.management_company else "") \
             + ". " if owner else ""
         return f"{lead_in}Pedir por {who}: {v['angle']}. Ofrecer {v['close']} ({surfaces})."
     if lead.source == "dbpr" and lead.management_company:
-        return f"Edificio administrado por {lead.management_company}: pedir por {who} y ofrecer inspección gratis de {surfaces}.{multi}"
+        return (f"Edificio administrado por {lead.management_company}: pedir por {who} y ofrecer "
+                f"{recurring_offer(surfaces)}.{multi}")
     if lead.strategy_kind == "portfolio":
         n = f"{lead.properties_count} propiedades" if lead.properties_count else "varias comunidades"
-        return (f"Administradora con {n}: pedir por {who} y proponer un proveedor único de softwash "
-                f"con precio por portafolio y una prueba en un edificio.{multi}")
-    return f"Pedir por {who} y ofrecer inspección gratis de {surfaces} para el próximo presupuesto de mantenimiento.{multi}"
+        return (f"Administradora con {n}: pedir por {who} y proponer un {RECURRING_PLAN} para sus comunidades "
+                f"con un solo proveedor, precio por portafolio y una prueba en un edificio.{multi}")
+    return f"Pedir por {who} y ofrecer {recurring_offer(surfaces)}.{multi}"

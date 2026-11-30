@@ -283,8 +283,8 @@ def test_firm_hook_comes_from_facts_not_marketing():
     l.portfolio_cluster = {"count": 21, "siblings": [{"name": "Space 01"}, {"name": "Flamingo Place"}]}
     assert backfill.firm_hook(l) == ("Administradora con 21 condominios registrados en DBPR en la zona (incl. Space 01 "
                                      "y Flamingo Place): pedir por el director de operaciones / regional manager y "
-                                     "proponer un proveedor único de softwash con precio por portafolio y una prueba "
-                                     "en Space 01.")
+                                     "proponer un plan de mantenimiento exterior recurrente (mensual o bimensual) con "
+                                     "un solo proveedor, precio por portafolio y una prueba en Space 01.")
 
 
 def test_commit_saved_sends_exactly_the_reviewed_payload(wired, fake_crm, monkeypatch):  # noqa: F811

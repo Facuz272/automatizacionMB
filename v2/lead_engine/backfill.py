@@ -262,10 +262,11 @@ def firm_hook(lead: Lead) -> str:
         incl = f" (incl. {' y '.join(names)})" if names else ""
         trial = f"una prueba en {names[0]}" if names else "una prueba en uno de sus edificios"
         return (f"Administradora con {n} condominio{'s' if n != 1 else ''} registrado{'s' if n != 1 else ''} en DBPR "
-                f"en la zona{incl}: pedir por {who} y proponer un proveedor único de softwash con precio por "
-                f"portafolio y {trial}.")
-    return (f"Administradora de condominios / HOA: pedir por {who} y proponer un proveedor único de softwash con "
-            "precio por portafolio y una prueba en uno de sus edificios.")
+                f"en la zona{incl}: pedir por {who} y proponer un plan de mantenimiento exterior recurrente "
+                f"(mensual o bimensual) con un solo proveedor, precio por portafolio y {trial}.")
+    return (f"Administradora de condominios / HOA: pedir por {who} y proponer un plan de mantenimiento exterior "
+            "recurrente (mensual o bimensual) con un solo proveedor, precio por portafolio y una prueba en uno de "
+            "sus edificios.")
 
 
 EST = re.compile(r"est\.\s*US\$", re.I)              # how the CRM recognises a USD estimate in the Ficha

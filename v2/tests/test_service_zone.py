@@ -211,7 +211,7 @@ def test_lodging_lead_carries_phone_vertical_and_recurring_pitch(lodging_db):
     assert lead.address == "1000 NW 7 St, Miami, FL 33125" and lead.crm_vertical() == "multifamily"
     assert "recurrente" in lead.sales_strategy and "multi-edificio" in lead.sales_strategy
     brief = lead.brief()
-    assert brief.startswith("Ficha: Multifamily (edificio de alquiler)") and "mismo teléfono: 2 edificios" in brief
+    assert brief.startswith("Ficha: Multifamily · ") and "mismo teléfono: 2 edificios" in brief
     p = lead.crm_payload("b1")
     assert p["vertical"] == "multifamily" and p["phone"] == "+13053741101" and p["properties_count"] == 2
     h = lodging_seed.to_lead(lodging_seed.candidates("hotel", lodging_db)[0], "hotel")

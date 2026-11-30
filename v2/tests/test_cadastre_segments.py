@@ -226,7 +226,7 @@ def test_classify_priority():
     ("plaza", ["aceras", "dumpster pads", "aceite"]),
     ("commercial", ["imagen corporativa", "fachada de 34 pisos"]),
     ("clinic", ["entradas de pacientes", "normativo"]),
-    ("community", ["inspección gratis", "fachada"]),
+    ("community", ["mantenimiento exterior recurrente (mensual o bimensual)", "veredas, accesos y áreas comunes"]),
 ])
 def test_hook_vocabulary_per_vertical(vertical, words):
     lead = Lead(source="pa", source_id="x", strategy_kind="onsite", company_name="X", vertical=vertical,
@@ -244,7 +244,9 @@ def test_milestone_hook_and_segment_mode(monkeypatch):
                 phone="+13059491000", vertical="community",
                 municipal=[appraiser.milestone_signal(1991, 27, True, today=date(2026, 11, 8))])
     detect_pain(lead)
-    assert default_hook(lead).startswith("Registro municipal: ventana legal de Milestone Inspection")
+    hook = default_hook(lead)
+    # Condos: the milestone window is a fact of the lead, never the pitch (recurring plan since 2026-11-30)
+    assert "Milestone" not in hook and "recurrente (mensual o bimensual)" in hook
     assert lead.crm_payload("b")["segment"] == "Dolor Urgente"                          # CRM enum today
     from lead_engine import config
     monkeypatch.setattr(config, "settings", type(config.settings)(**{**config.settings.__dict__, "crm_segment_mode": "vertical"}))

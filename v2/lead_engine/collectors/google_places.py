@@ -120,6 +120,8 @@ def _search_ids(query: str, page_size: int = 5) -> list[str]:
     """Text Search Essentials (IDs Only): place ids for a query, no charge (field mask `places.id`)."""
     if not settings.google_places_api_key:
         raise PlacesError("Falta GOOGLE_PLACES_API_KEY")
+    if not costs.tracker.allow("places_text_search_ids"):          # 0 in dry runs: nothing reaches Google
+        raise PlacesError("tope de llamadas places_text_search_ids alcanzado: no se envía")
     body = {"textQuery": query, "regionCode": "us", "languageCode": "en", "pageSize": page_size}
     headers = {"X-Goog-Api-Key": settings.google_places_api_key, "X-Goog-FieldMask": "places.id"}
     for attempt in range(1, 4):
@@ -163,9 +165,8 @@ def _details(place_id: str) -> dict:
 
 def billed_sku() -> str:
     """The Places SKU a targeted lookup bills in this configuration."""
-    if settings.places_mode == "details":
-        return "places_details_enterprise"
-    return "places_text_search_reviews" if settings.places_reviews else "places_text_search"
+    from ..places_budget import places_sku
+    return places_sku()
 
 
 def lookup_allowed() -> bool:

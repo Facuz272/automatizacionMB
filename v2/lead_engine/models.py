@@ -226,16 +226,18 @@ class Lead:
         return [p for p in self.phones if p["number"] != self.phone and p["label"] != "fax"]
 
     def crm_vertical(self) -> str:
-        """The explicit vertical sent to the CRM (`vertical`): condo | cab_firm | multifamily | hotel | plaza |
-        commercial | clinic. A collector may set it (evidence `crm_vertical`); otherwise it is derived."""
+        """The explicit vertical sent to the CRM (`vertical`), always one of verticals.CRM_VERTICALS (the CRM's
+        CHECK). A collector may set it (evidence `crm_vertical`); otherwise it is derived."""
+        from .verticals import crm_key
+
         explicit = self.evidence.get("crm_vertical")
         if explicit:
-            return explicit
+            return crm_key(explicit)
         if self.source == "cab" or self.evidence.get("lead_kind") == "management_firm":
             return "cab_firm"
         if self.lodging.get("kind") in ("hotel", "motel", "apart-hotel") and self.vertical == "commercial":
             return "hotel"
-        return "condo" if self.vertical == "community" else self.vertical
+        return crm_key(self.vertical)          # community → condo, commercial → other (CRM CHECK)
 
     def brief(self) -> str:
         """One-line 'Ficha' for the setter: physical facts + labelled phones + score."""

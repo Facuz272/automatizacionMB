@@ -381,10 +381,15 @@ python -m lead_engine --tenant mb_softwash auto-replenish --commit    # la carga
 efectivo: con `REPLENISH_FREE_TIER_ONLY=true` nunca más que lo que cubre el cupo gratis (US$ 30 ≈ 857 llamadas
 de US$ 0,035). La plantilla de AWS (`deploy/aws/env.aws.example`) usa este mismo perfil.
 
-**Tope duro de llamadas.** Con `REPLENISH_FREE_TIER_ONLY=true` el plan muestra `places_call_caps`: el SKU en
-uso puede hacer solo las llamadas gratis que le quedan en el mes, y todo otro SKU de Places (Place Details,
-Nearby, reseñas) queda en 0. Una llamada por encima de su tope se rechaza antes de enviarse
-(`costs.tracker.allow`), así que el tope en dólares nunca deja pasar una llamada paga.
+**Tope duro de llamadas (`places_budget.py`).** Vale para `auto-replenish` y para todo comando que puede llamar
+a Google (`run`, `daily`, `backfill-crm` —incluye teléfonos muertos—, `enrich-phones`):
+- sin importar al CRM (dry run, `--plan`, `REPLENISH_COMMIT=false`): **0 llamadas a Places de ningún tipo**, ni
+  IDs Only; un ensayo nunca quema el cupo gratis (`PLACES_IN_DRY_RUN=true` lo habilita a propósito);
+- con `--commit` y `REPLENISH_FREE_TIER_ONLY=true`: el SKU en uso solo puede hacer las llamadas gratis que le
+  quedan en el mes, y todo otro SKU (Place Details, Nearby, reseñas) queda en 0.
+Una llamada por encima de su tope se rechaza antes de enviarse (`costs.tracker.allow`). El mes del cupo es el de
+facturación de Google, en hora del Pacífico (`America/Los_Angeles`): de 19:00 a 03:00 ET del último día el motor
+sigue viendo el mes que termina. Cada comando suma sus llamadas a `api_usage` en `state.db`.
 
 ### Fuentes US$ 0: multifamily y hoteles (padrón DBPR de alojamiento)
 
@@ -396,10 +401,13 @@ python -m lead_engine --tenant mb_softwash run --seed lodging --vertical hotel -
 - `multifamily`: NAPT activos con `LODGING_MULTIFAMILY_MIN_UNITS`+ unidades (25; 10 para la reserva).
 - `hotel`: `LODGING_HOTEL_RANKS` (HOTL; `HOTL,MOTL` suma moteles) de `LODGING_HOTEL_MIN_ROOMS`–
   `LODGING_HOTEL_MAX_ROOMS` habitaciones (20–150), sin la franja costera.
+- Orden: primero teléfonos locales (305/786/954/754) y, entre ellos, los multi-edificio; las oficinas centrales
+  de fuera del área van al final y la Ficha lo avisa. La Ficha dice "estrategia: Teléfono + SMS (sin email en
+  padrón)".
 - El teléfono es el oficial del padrón: nunca se llama a Places. Un lead por teléfono; si el mismo número
   atiende varios edificios, la Ficha lo dice ("mismo teléfono: N edificios") y el gancho propone un contrato
   recurrente multi-edificio. El payload lleva `vertical` (`multifamily` / `hotel`; los demás `condo`,
-  `cab_firm`…): el CRM lo ignora hasta tener `leads.vertical`.
+  `cab_firm`…), siempre uno de los valores del CHECK del CRM (`verticals.CRM_VERTICALS`; `commercial` → `other`).
 - En `auto-replenish` entran solo con `REPLENISH_LODGING=true` (o en `REPLENISH_MIX`), corren primero (costo
   0) y reciben lo que las fuentes pagas no llegan a cubrir (cupo gratis agotado, zonas agotadas).
 

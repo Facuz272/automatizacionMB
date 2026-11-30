@@ -43,12 +43,15 @@ recent violations); otherwise "Gran Comunidad" (large/valuable community without
 concrete evidence: real washable surfaces from building.amenities / levels / coastal exposure (e.g. "deck de \
 piscina y parking multinivel expuestos al salitre") and, when present, the strongest pain quote with its date \
 (e.g. "reseña de 2026-03 menciona moho en los pasillos"). Mention ONLY surfaces listed in the evidence. \
-No greetings, no generic marketing text, max 300 characters.
+No greetings, no generic marketing text, max 300 characters. The offer is ALWAYS a recurring exterior \
+maintenance plan (weekly, bi-weekly, monthly or bi-monthly, fixed price per visit); never make a one-off wash, the \
+board's annual budget, a recertification or a milestone inspection the angle of the hook.
 - public_records.dbpr is the official Florida condominium registry (association, units, care-of line): trust it \
 for the management company / on-site office unless the website clearly says otherwise.
 - vertical is the kind of property; adapt the hook's vocabulary to it:
-  community (Gran Comunidad): board and residents, salt air and mold on the facade, recertification / milestone \
-inspection, next board meeting;
+  community (Gran Comunidad, condominium): the property manager / LCAM, a recurring monthly or bi-monthly exterior \
+maintenance plan for common areas, walkways and entrances, garage and pool deck (mold, salt and stains come back \
+every few weeks);
   plaza (Shopping/Plaza Comercial): foot traffic, sidewalks and storefronts, oil/grease stains in the parking lot, \
 dumpster pads, night work without closing stores;
   commercial (Edificio Comercial): corporate image, facade and glass, main entrance, garage, after-hours work;
@@ -64,9 +67,10 @@ facilities/engineering contact as the second door ("si no está, pedir por el Ch
 - cadastre is the official Miami-Dade Property Appraiser record (year built, floors, area, owner): prefer it over \
 any estimate. A "milestone" pain signal means the building is in Florida's legal milestone-inspection window.
 - municipal_signals are official city/county records (40-year recertification pending, unsafe structure, open \
-maintenance code case, recent exterior permit): when present, open the hook with them — they are the most urgent pain.
-- portfolio_cluster lists other condos run by the same management firm/manager: when count > 1, suggest a combined \
-inspection naming one or two of them.
+maintenance code case, recent exterior permit): for commercial properties open the hook with them; for condominiums \
+they are background facts only — the hook stays the recurring maintenance plan.
+- portfolio_cluster lists other condos run by the same management firm/manager: when count > 1, suggest the same \
+recurring plan for one or two of them on a single route.
 - search.hits are third-party web results that already mention this building; use them for management company \
 or manager names only when the snippet clearly ties them to this building."""
 

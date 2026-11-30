@@ -50,7 +50,9 @@ KINDS = {
     "multifamily": ("lodging", "onsite", "multifamily"),
     "hotel": ("lodging", "onsite", "hotel"),
 }
-PLACES_SKUS = ("places_text_search", "places_text_search_reviews", "places_details_enterprise", "places_nearby_reviews")
+# Monthly usage (Google's Pacific-Time billing month) and the Places ceilings live in places_budget; re-exported here.
+from .places_budget import (PLACES_SKUS, add_usage, dry_run_caps, free_tier_caps, free_tier_only,  # noqa: E402,F401
+                            month_key, places_sku, usage_this_month)
 CAB_AREAS = {"Miami-Dade": "23", "Broward": "16"}
 COMMERCIAL_AREAS = ["Miami", "Miami Beach", "Doral", "Coral Gables", "Aventura", "Hialeah"]
 ALERT_DAYS = 5          # warn when a source has fewer pending candidates than this many days of its quota
@@ -106,10 +108,6 @@ def demand(health: dict[str, Any] | None, *, floor_days: float | None = None, ta
 
 def lodging_enabled() -> bool:
     return os.getenv("REPLENISH_LODGING", "").strip().lower() in ("1", "true", "yes")
-
-
-def free_tier_only() -> bool:
-    return os.getenv("REPLENISH_FREE_TIER_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
 def mix() -> dict[str, float]:
@@ -247,23 +245,6 @@ def inventory_alerts(ledger: Ledger, plan: dict[str, int], daily: float | None =
 
 # ── free monthly usage guard ────────────────────────────────────────────────
 
-def places_sku() -> str:
-    """The Places SKU this configuration bills (the one whose free monthly usage matters)."""
-    if settings.places_mode == "details":
-        return "places_details_enterprise"
-    return "places_text_search_reviews" if settings.places_reviews else "places_text_search"
-
-
-def free_tier_caps(ledger: Ledger) -> dict[str, int]:
-    """Hard call ceilings for REPLENISH_FREE_TIER_ONLY: the SKU this configuration bills may use only what its free
-    monthly usage still covers; every other Places SKU (Place Details, Nearby, reviews…) gets 0 calls."""
-    used = usage_this_month(ledger)
-    sku = places_sku()
-    caps = {k: 0 for k in PLACES_SKUS}
-    caps[sku] = max(0, costs.FREE_MONTHLY.get(sku, 0) - used.get(sku, 0))
-    return caps
-
-
 def free_tier_budget(ledger: Ledger, claude_allowance: float | None = None) -> dict[str, Any]:
     """With REPLENISH_FREE_TIER_ONLY=true the run's ceiling is what the SKU's free monthly usage still covers
     (calls left × list price) plus a small Claude allowance, so no Places call is billed."""
@@ -273,25 +254,6 @@ def free_tier_budget(ledger: Ledger, claude_allowance: float | None = None) -> d
     allowance = env_float("REPLENISH_CLAUDE_ALLOWANCE_USD", 0.5) if claude_allowance is None else claude_allowance
     return {"sku": sku, "used": used, "free_left": left,
             "budget_usd": round(left * costs.tracker.price(sku) + allowance, 4)}
-
-
-# ── monthly API usage (free tier) ───────────────────────────────────────────
-
-def month_key(now: datetime | None = None) -> str:
-    return (now or datetime.now(timezone.utc)).strftime("%Y-%m")
-
-
-def usage_this_month(ledger: Ledger, month: str | None = None) -> dict[str, int]:
-    rows = _conn(ledger).execute("SELECT key, count FROM api_usage WHERE month = ?", (month or month_key(),)).fetchall()
-    return dict(rows)
-
-
-def add_usage(ledger: Ledger, counts: dict[str, int], month: str | None = None) -> None:
-    conn = _conn(ledger)
-    for k, n in counts.items():
-        conn.execute("INSERT INTO api_usage VALUES (?,?,?) ON CONFLICT(month, key) DO UPDATE SET "
-                     "count = api_usage.count + excluded.count", (month or month_key(), k, int(n)))
-    conn.commit()
 
 
 # ── one slice ───────────────────────────────────────────────────────────────
@@ -397,6 +359,8 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
         plan = ordered({k: q for k, q in split(d.get("deficit") or 0, shares).items() if q > 0})
         budget = env_float("REPLENISH_MAX_COST_USD", 10.0) if max_cost is None else max_cost
         free = free_tier_budget(ledger)
+        # What a committing run may call (shown by --plan). A dry run calls no Places at all (0 for every SKU):
+        # rehearsing must never burn the month's free calls.
         caps = free_tier_caps(ledger) if free_tier_only() else {}
         if free_tier_only():
             budget = min(budget, free["budget_usd"])
@@ -415,7 +379,8 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
 
         spent, slices, alerts = 0.0, [], []
         month_used = usage_this_month(ledger)
-        costs.tracker.set_caps(caps)                  # hard call ceilings for the whole job (free tier only)
+        from .places_budget import caps_for
+        costs.tracker.set_caps(caps_for(ledger, commit=commit))   # hard ceilings for the whole job
         counts_total: dict[str, int] = {}
         dead = None
         if os.getenv("REPLENISH_DEAD_PHONES", "true").strip().lower() not in ("0", "false", "no"):
@@ -438,7 +403,8 @@ def run(*, commit: bool = False, plan_only: bool = False, use_ai: bool = True, s
                 if left <= 0 or spent >= budget:
                     break
                 if paid and settings.google_places_api_key and not google_places.lookup_allowed():
-                    alerts.append(f"{kind}: cupo gratis de Places agotado; {area} queda para la próxima pasada")
+                    alerts.append(f"{kind}: cupo gratis de Places agotado; {area} queda para la próxima pasada"
+                                  if commit else f"{kind}: dry run sin búsquedas de Places (no gasta el cupo gratis)")
                     break
                 try:
                     r = run_slice(kind, area, left, commit=commit, budget_left=budget - spent, use_ai=use_ai)

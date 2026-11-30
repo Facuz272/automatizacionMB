@@ -115,7 +115,10 @@ def test_full_run(wired, monkeypatch):
     assert top["pain_score"] >= 3 and top["lead_score"] == 100
     assert "deck de piscina" in payload[0]["sales_strategy"] and "32 pisos" in payload[0]["sales_strategy"]
     assert "front desk +13058661301" in payload[0]["sales_strategy"]
-    assert payload[0]["sales_strategy"].startswith("Registro municipal: recertificación 40 años pendiente")
+    # Condo hook: the review's pain + the recurring plan; the recertification record never opens a condo pitch.
+    assert payload[0]["sales_strategy"].startswith("Reseña (hace 2 meses) menciona moho/hongos")
+    assert "recurrente (mensual o bimensual)" in payload[0]["sales_strategy"]
+    assert "Registro municipal" not in payload[0]["sales_strategy"]
     assert "techo hormigón plano" in payload[0]["sales_strategy"] and "est. US$" in payload[0]["sales_strategy"]
     assert "firma CAM licenciada CAB3838" in payload[0]["sales_strategy"]
     assert top["pain"][0]["category"] == "municipal_recert" and top["pain"][0]["source"] == "municipal"
